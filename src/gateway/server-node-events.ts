@@ -20,7 +20,8 @@ export const handleNodeEvent = async (ctx: NodeEventContext, nodeId: string, evt
       let payload: unknown;
       try {
         payload = JSON.parse(evt.payloadJSON) as unknown;
-      } catch {
+      } catch (err) {
+        ctx.logGateway.warn(`voice.transcript: invalid JSON from node=${nodeId}: ${String(err)}`);
         return;
       }
       const obj =
@@ -95,7 +96,8 @@ export const handleNodeEvent = async (ctx: NodeEventContext, nodeId: string, evt
       let link: AgentDeepLink | null = null;
       try {
         link = JSON.parse(evt.payloadJSON) as AgentDeepLink;
-      } catch {
+      } catch (err) {
+        ctx.logGateway.warn(`agent.request: invalid JSON from node=${nodeId}: ${String(err)}`);
         return;
       }
       const message = (link?.message ?? "").trim();
@@ -159,7 +161,8 @@ export const handleNodeEvent = async (ctx: NodeEventContext, nodeId: string, evt
       let payload: unknown;
       try {
         payload = JSON.parse(evt.payloadJSON) as unknown;
-      } catch {
+      } catch (err) {
+        ctx.logGateway.warn(`chat.subscribe: invalid JSON from node=${nodeId}: ${String(err)}`);
         return;
       }
       const obj =
@@ -178,7 +181,8 @@ export const handleNodeEvent = async (ctx: NodeEventContext, nodeId: string, evt
       let payload: unknown;
       try {
         payload = JSON.parse(evt.payloadJSON) as unknown;
-      } catch {
+      } catch (err) {
+        ctx.logGateway.warn(`chat.unsubscribe: invalid JSON from node=${nodeId}: ${String(err)}`);
         return;
       }
       const obj =
@@ -199,7 +203,8 @@ export const handleNodeEvent = async (ctx: NodeEventContext, nodeId: string, evt
       let payload: unknown;
       try {
         payload = JSON.parse(evt.payloadJSON) as unknown;
-      } catch {
+      } catch (err) {
+        ctx.logGateway.warn(`${evt.event}: invalid JSON from node=${nodeId}: ${String(err)}`);
         return;
       }
       const obj =

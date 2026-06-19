@@ -57,6 +57,8 @@ export async function readTelegramUpdateOffset(params: {
     if (code === "ENOENT") {
       return null;
     }
+    // Non-ENOENT errors (permission, corruption) could cause duplicate processing
+    console.warn(`[telegram] failed reading update offset from ${filePath}: ${String(err)}`);
     return null;
   }
 }

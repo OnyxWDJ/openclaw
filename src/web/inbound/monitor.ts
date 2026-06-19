@@ -271,6 +271,7 @@ export async function monitorWebInbox(options: {
           mediaType = inboundMedia.mimetype;
         }
       } catch (err) {
+        inboundLogger.warn({ error: String(err) }, "inbound media download failed");
         logVerbose(`Inbound media download failed: ${String(err)}`);
       }
 

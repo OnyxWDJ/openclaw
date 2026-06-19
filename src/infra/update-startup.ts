@@ -119,5 +119,7 @@ export function scheduleGatewayUpdateCheck(params: {
   log: { info: (msg: string, meta?: Record<string, unknown>) => void };
   isNixMode: boolean;
 }): void {
-  void runGatewayUpdateCheck(params).catch(() => {});
+  void runGatewayUpdateCheck(params).catch((err) => {
+    params.log.info(`update check failed: ${String(err)}`, { error: String(err) });
+  });
 }
