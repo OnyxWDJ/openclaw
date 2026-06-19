@@ -233,7 +233,8 @@ export function createSlackMonitorContext(params: {
       const entry = { name, type, topic, purpose };
       channelCache.set(channelId, entry);
       return entry;
-    } catch {
+    } catch (err) {
+      logger.warn(`slack: failed to resolve channel info for ${channelId}: ${String(err)}`);
       return {};
     }
   };
@@ -253,7 +254,8 @@ export function createSlackMonitorContext(params: {
       const entry = { name };
       userCache.set(userId, entry);
       return entry;
-    } catch {
+    } catch (err) {
+      logger.warn(`slack: failed to resolve user name for ${userId}: ${String(err)}`);
       return {};
     }
   };

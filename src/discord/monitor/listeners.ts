@@ -244,7 +244,10 @@ async function handleDiscordReactionEvent(params: {
     }
 
     const reactionMode = guildInfo?.reactionNotifications ?? "own";
-    const message = await data.message.fetch().catch(() => null);
+    const message = await data.message.fetch().catch((err: unknown) => {
+      params.logger.warn(`discord: failed to fetch reaction message: ${String(err)}`);
+      return null;
+    });
     const messageAuthorId = message?.author?.id ?? undefined;
     const shouldNotify = shouldEmitDiscordReactionNotification({
       mode: reactionMode,

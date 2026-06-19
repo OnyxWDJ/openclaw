@@ -285,13 +285,19 @@ export class MemoryIndexManager implements MemorySearchManager {
     );
 
     const keywordResults = hybrid.enabled
-      ? await this.searchKeyword(cleaned, candidates).catch(() => [])
+      ? await this.searchKeyword(cleaned, candidates).catch((err) => {
+          log.warn(`keyword search failed: ${String(err)}`);
+          return [];
+        })
       : [];
 
     const queryVec = await this.embedQueryWithTimeout(cleaned);
     const hasVector = queryVec.some((v) => v !== 0);
     const vectorResults = hasVector
-      ? await this.searchVector(queryVec, candidates).catch(() => [])
+      ? await this.searchVector(queryVec, candidates).catch((err) => {
+          log.warn(`vector search failed: ${String(err)}`);
+          return [];
+        })
       : [];
 
     if (!hybrid.enabled) {

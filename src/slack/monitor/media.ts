@@ -156,8 +156,9 @@ export async function resolveSlackMedia(params: {
         contentType: saved.contentType,
         placeholder: label ? `[Slack file: ${label}]` : "[Slack file]",
       };
-    } catch {
-      // Ignore download failures and fall through to the next file.
+    } catch (err) {
+      // Log and fall through to the next file.
+      console.warn(`[slack] media download failed for ${file.name ?? url}: ${String(err)}`);
     }
   }
   return null;
@@ -202,7 +203,10 @@ export async function resolveSlackThreadStarter(params: {
     };
     THREAD_STARTER_CACHE.set(cacheKey, starter);
     return starter;
-  } catch {
+  } catch (err) {
+    console.warn(
+      `[slack] failed to resolve thread starter ${params.channelId}:${params.threadTs}: ${String(err)}`,
+    );
     return null;
   }
 }
