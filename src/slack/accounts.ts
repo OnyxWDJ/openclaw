@@ -1,5 +1,13 @@
 import type { OpenClawConfig } from "../config/config.js";
 import type { SlackAccountConfig } from "../config/types.js";
+import {
+  listConfiguredAccountIds,
+  listAccountIdsWithDefault,
+  resolveDefaultFromList,
+  mergeAccountConfig,
+  isAccountEnabled,
+  listEnabledAccounts,
+} from "../channels/account-helpers.js";
 import { normalizeChatType } from "../channels/chat-type.js";
 import { DEFAULT_ACCOUNT_ID, normalizeAccountId } from "../routing/session-key.js";
 import { resolveSlackAppToken, resolveSlackBotToken } from "./token.js";
@@ -28,47 +36,12 @@ export type ResolvedSlackAccount = {
   channels?: SlackAccountConfig["channels"];
 };
 
-function listConfiguredAccountIds(cfg: OpenClawConfig): string[] {
-  const accounts = cfg.channels?.slack?.accounts;
-  if (!accounts || typeof accounts !== "object") {
-    return [];
-  }
-  return Object.keys(accounts).filter(Boolean);
-}
-
 export function listSlackAccountIds(cfg: OpenClawConfig): string[] {
-  const ids = listConfiguredAccountIds(cfg);
-  if (ids.length === 0) {
-    return [DEFAULT_ACCOUNT_ID];
-  }
-  return ids.toSorted((a, b) => a.localeCompare(b));
+  return listAccountIdsWithDefault(listConfiguredAccountIds(cfg.channels?.slack?.accounts));
 }
 
 export function resolveDefaultSlackAccountId(cfg: OpenClawConfig): string {
-  const ids = listSlackAccountIds(cfg);
-  if (ids.includes(DEFAULT_ACCOUNT_ID)) {
-    return DEFAULT_ACCOUNT_ID;
-  }
-  return ids[0] ?? DEFAULT_ACCOUNT_ID;
-}
-
-function resolveAccountConfig(
-  cfg: OpenClawConfig,
-  accountId: string,
-): SlackAccountConfig | undefined {
-  const accounts = cfg.channels?.slack?.accounts;
-  if (!accounts || typeof accounts !== "object") {
-    return undefined;
-  }
-  return accounts[accountId] as SlackAccountConfig | undefined;
-}
-
-function mergeSlackAccountConfig(cfg: OpenClawConfig, accountId: string): SlackAccountConfig {
-  const { accounts: _ignored, ...base } = (cfg.channels?.slack ?? {}) as SlackAccountConfig & {
-    accounts?: unknown;
-  };
-  const account = resolveAccountConfig(cfg, accountId) ?? {};
-  return { ...base, ...account };
+  return resolveDefaultFromList(listSlackAccountIds(cfg));
 }
 
 export function resolveSlackAccount(params: {
@@ -76,10 +49,11 @@ export function resolveSlackAccount(params: {
   accountId?: string | null;
 }): ResolvedSlackAccount {
   const accountId = normalizeAccountId(params.accountId);
-  const baseEnabled = params.cfg.channels?.slack?.enabled !== false;
-  const merged = mergeSlackAccountConfig(params.cfg, accountId);
-  const accountEnabled = merged.enabled !== false;
-  const enabled = baseEnabled && accountEnabled;
+  const merged = mergeAccountConfig<SlackAccountConfig>(
+    params.cfg.channels?.slack as Record<string, unknown>,
+    accountId,
+  );
+  const enabled = isAccountEnabled(params.cfg.channels?.slack, merged);
   const allowEnv = accountId === DEFAULT_ACCOUNT_ID;
   const envBot = allowEnv ? resolveSlackBotToken(process.env.SLACK_BOT_TOKEN) : undefined;
   const envApp = allowEnv ? resolveSlackAppToken(process.env.SLACK_APP_TOKEN) : undefined;
@@ -114,9 +88,9 @@ export function resolveSlackAccount(params: {
 }
 
 export function listEnabledSlackAccounts(cfg: OpenClawConfig): ResolvedSlackAccount[] {
-  return listSlackAccountIds(cfg)
-    .map((accountId) => resolveSlackAccount({ cfg, accountId }))
-    .filter((account) => account.enabled);
+  return listEnabledAccounts(listSlackAccountIds(cfg), (accountId) =>
+    resolveSlackAccount({ cfg, accountId }),
+  );
 }
 
 export function resolveSlackReplyToMode(

@@ -118,6 +118,16 @@ export { ToolPolicySchema } from "../config/zod-schema.agent-runtime.js";
 export type { RuntimeEnv } from "../runtime.js";
 export type { WizardPrompter } from "../wizard/prompts.js";
 export { DEFAULT_ACCOUNT_ID, normalizeAccountId } from "../routing/session-key.js";
+export {
+  listConfiguredAccountIds,
+  listAccountIdsWithDefault,
+  resolveDefaultFromList,
+  resolveAccountConfig,
+  mergeAccountConfig,
+  isAccountEnabled,
+  listEnabledAccounts,
+} from "../channels/account-helpers.js";
+export type { BaseResolvedAccount } from "../channels/account-helpers.js";
 export { resolveAckReaction } from "../agents/identity.js";
 export type { ReplyPayload } from "../auto-reply/types.js";
 export type { ChunkMode } from "../auto-reply/chunk.js";

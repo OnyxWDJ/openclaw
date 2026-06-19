@@ -2,6 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import type { OpenClawConfig } from "../config/config.js";
 import type { DmPolicy, GroupPolicy, WhatsAppAccountConfig } from "../config/types.js";
+import {
+  listConfiguredAccountIds,
+  listAccountIdsWithDefault,
+  resolveDefaultFromList,
+  resolveAccountConfig as resolveAccountConfigGeneric,
+  listEnabledAccounts,
+} from "../channels/account-helpers.js";
 import { resolveOAuthDir } from "../config/paths.js";
 import { DEFAULT_ACCOUNT_ID, normalizeAccountId } from "../routing/session-key.js";
 import { resolveUserPath } from "../utils.js";
@@ -29,20 +36,12 @@ export type ResolvedWhatsAppAccount = {
   debounceMs?: number;
 };
 
-function listConfiguredAccountIds(cfg: OpenClawConfig): string[] {
-  const accounts = cfg.channels?.whatsapp?.accounts;
-  if (!accounts || typeof accounts !== "object") {
-    return [];
-  }
-  return Object.keys(accounts).filter(Boolean);
-}
-
 export function listWhatsAppAuthDirs(cfg: OpenClawConfig): string[] {
   const oauthDir = resolveOAuthDir();
   const whatsappDir = path.join(oauthDir, "whatsapp");
   const authDirs = new Set<string>([oauthDir, path.join(whatsappDir, DEFAULT_ACCOUNT_ID)]);
 
-  const accountIds = listConfiguredAccountIds(cfg);
+  const accountIds = listConfiguredAccountIds(cfg.channels?.whatsapp?.accounts);
   for (const accountId of accountIds) {
     authDirs.add(resolveWhatsAppAuthDir({ cfg, accountId }).authDir);
   }
@@ -67,31 +66,21 @@ export function hasAnyWhatsAppAuth(cfg: OpenClawConfig): boolean {
 }
 
 export function listWhatsAppAccountIds(cfg: OpenClawConfig): string[] {
-  const ids = listConfiguredAccountIds(cfg);
-  if (ids.length === 0) {
-    return [DEFAULT_ACCOUNT_ID];
-  }
-  return ids.toSorted((a, b) => a.localeCompare(b));
+  return listAccountIdsWithDefault(listConfiguredAccountIds(cfg.channels?.whatsapp?.accounts));
 }
 
 export function resolveDefaultWhatsAppAccountId(cfg: OpenClawConfig): string {
-  const ids = listWhatsAppAccountIds(cfg);
-  if (ids.includes(DEFAULT_ACCOUNT_ID)) {
-    return DEFAULT_ACCOUNT_ID;
-  }
-  return ids[0] ?? DEFAULT_ACCOUNT_ID;
+  return resolveDefaultFromList(listWhatsAppAccountIds(cfg));
 }
 
 function resolveAccountConfig(
   cfg: OpenClawConfig,
   accountId: string,
 ): WhatsAppAccountConfig | undefined {
-  const accounts = cfg.channels?.whatsapp?.accounts;
-  if (!accounts || typeof accounts !== "object") {
-    return undefined;
-  }
-  const entry = accounts[accountId] as WhatsAppAccountConfig | undefined;
-  return entry;
+  return resolveAccountConfigGeneric<WhatsAppAccountConfig>(
+    cfg.channels?.whatsapp?.accounts,
+    accountId,
+  );
 }
 
 function resolveDefaultAuthDir(accountId: string): string {
@@ -170,7 +159,7 @@ export function resolveWhatsAppAccount(params: {
 }
 
 export function listEnabledWhatsAppAccounts(cfg: OpenClawConfig): ResolvedWhatsAppAccount[] {
-  return listWhatsAppAccountIds(cfg)
-    .map((accountId) => resolveWhatsAppAccount({ cfg, accountId }))
-    .filter((account) => account.enabled);
+  return listEnabledAccounts(listWhatsAppAccountIds(cfg), (accountId) =>
+    resolveWhatsAppAccount({ cfg, accountId }),
+  );
 }
