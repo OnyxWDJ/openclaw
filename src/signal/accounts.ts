@@ -1,6 +1,14 @@
 import type { OpenClawConfig } from "../config/config.js";
 import type { SignalAccountConfig } from "../config/types.js";
-import { DEFAULT_ACCOUNT_ID, normalizeAccountId } from "../routing/session-key.js";
+import {
+  listConfiguredAccountIds,
+  listAccountIdsWithDefault,
+  resolveDefaultFromList,
+  mergeAccountConfig,
+  isAccountEnabled,
+  listEnabledAccounts,
+} from "../channels/account-helpers.js";
+import { normalizeAccountId } from "../routing/session-key.js";
 
 export type ResolvedSignalAccount = {
   accountId: string;
@@ -11,47 +19,12 @@ export type ResolvedSignalAccount = {
   config: SignalAccountConfig;
 };
 
-function listConfiguredAccountIds(cfg: OpenClawConfig): string[] {
-  const accounts = cfg.channels?.signal?.accounts;
-  if (!accounts || typeof accounts !== "object") {
-    return [];
-  }
-  return Object.keys(accounts).filter(Boolean);
-}
-
 export function listSignalAccountIds(cfg: OpenClawConfig): string[] {
-  const ids = listConfiguredAccountIds(cfg);
-  if (ids.length === 0) {
-    return [DEFAULT_ACCOUNT_ID];
-  }
-  return ids.toSorted((a, b) => a.localeCompare(b));
+  return listAccountIdsWithDefault(listConfiguredAccountIds(cfg.channels?.signal?.accounts));
 }
 
 export function resolveDefaultSignalAccountId(cfg: OpenClawConfig): string {
-  const ids = listSignalAccountIds(cfg);
-  if (ids.includes(DEFAULT_ACCOUNT_ID)) {
-    return DEFAULT_ACCOUNT_ID;
-  }
-  return ids[0] ?? DEFAULT_ACCOUNT_ID;
-}
-
-function resolveAccountConfig(
-  cfg: OpenClawConfig,
-  accountId: string,
-): SignalAccountConfig | undefined {
-  const accounts = cfg.channels?.signal?.accounts;
-  if (!accounts || typeof accounts !== "object") {
-    return undefined;
-  }
-  return accounts[accountId] as SignalAccountConfig | undefined;
-}
-
-function mergeSignalAccountConfig(cfg: OpenClawConfig, accountId: string): SignalAccountConfig {
-  const { accounts: _ignored, ...base } = (cfg.channels?.signal ?? {}) as SignalAccountConfig & {
-    accounts?: unknown;
-  };
-  const account = resolveAccountConfig(cfg, accountId) ?? {};
-  return { ...base, ...account };
+  return resolveDefaultFromList(listSignalAccountIds(cfg));
 }
 
 export function resolveSignalAccount(params: {
@@ -59,10 +32,11 @@ export function resolveSignalAccount(params: {
   accountId?: string | null;
 }): ResolvedSignalAccount {
   const accountId = normalizeAccountId(params.accountId);
-  const baseEnabled = params.cfg.channels?.signal?.enabled !== false;
-  const merged = mergeSignalAccountConfig(params.cfg, accountId);
-  const accountEnabled = merged.enabled !== false;
-  const enabled = baseEnabled && accountEnabled;
+  const merged = mergeAccountConfig<SignalAccountConfig>(
+    params.cfg.channels?.signal as Record<string, unknown>,
+    accountId,
+  );
+  const enabled = isAccountEnabled(params.cfg.channels?.signal, merged);
   const host = merged.httpHost?.trim() || "127.0.0.1";
   const port = merged.httpPort ?? 8080;
   const baseUrl = merged.httpUrl?.trim() || `http://${host}:${port}`;
@@ -85,7 +59,7 @@ export function resolveSignalAccount(params: {
 }
 
 export function listEnabledSignalAccounts(cfg: OpenClawConfig): ResolvedSignalAccount[] {
-  return listSignalAccountIds(cfg)
-    .map((accountId) => resolveSignalAccount({ cfg, accountId }))
-    .filter((account) => account.enabled);
+  return listEnabledAccounts(listSignalAccountIds(cfg), (accountId) =>
+    resolveSignalAccount({ cfg, accountId }),
+  );
 }

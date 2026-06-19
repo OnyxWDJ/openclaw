@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { resolveFetch } from "../infra/fetch.js";
+import { fetchWithTimeout } from "../infra/timeout.js";
 
 export type SignalRpcOptions = {
   baseUrl: string;
@@ -36,20 +37,6 @@ function normalizeBaseUrl(url: string): string {
     return trimmed.replace(/\/+$/, "");
   }
   return `http://${trimmed}`.replace(/\/+$/, "");
-}
-
-async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number) {
-  const fetchImpl = resolveFetch();
-  if (!fetchImpl) {
-    throw new Error("fetch is not available");
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetchImpl(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 export async function signalRpcRequest<T = unknown>(

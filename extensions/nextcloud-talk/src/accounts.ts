@@ -1,5 +1,12 @@
 import { readFileSync } from "node:fs";
-import { DEFAULT_ACCOUNT_ID, normalizeAccountId } from "openclaw/plugin-sdk";
+import {
+  DEFAULT_ACCOUNT_ID,
+  normalizeAccountId,
+  mergeAccountConfig,
+  isAccountEnabled,
+  listEnabledAccounts,
+  resolveDefaultFromList,
+} from "openclaw/plugin-sdk";
 import type { CoreConfig, NextcloudTalkAccountConfig } from "./types.js";
 
 const TRUTHY_ENV = new Set(["true", "1", "yes", "on"]);
@@ -27,23 +34,22 @@ export type ResolvedNextcloudTalkAccount = {
   config: NextcloudTalkAccountConfig;
 };
 
-function listConfiguredAccountIds(cfg: CoreConfig): string[] {
-  const accounts = cfg.channels?.["nextcloud-talk"]?.accounts;
-  if (!accounts || typeof accounts !== "object") {
-    return [];
-  }
-  const ids = new Set<string>();
-  for (const key of Object.keys(accounts)) {
-    if (!key) {
-      continue;
-    }
-    ids.add(normalizeAccountId(key));
-  }
-  return [...ids];
-}
-
 export function listNextcloudTalkAccountIds(cfg: CoreConfig): string[] {
-  const ids = listConfiguredAccountIds(cfg);
+  const accounts = cfg.channels?.["nextcloud-talk"]?.accounts;
+  const ids: string[] = [];
+  if (accounts && typeof accounts === "object") {
+    const seen = new Set<string>();
+    for (const key of Object.keys(accounts)) {
+      if (!key) {
+        continue;
+      }
+      const n = normalizeAccountId(key);
+      if (!seen.has(n)) {
+        seen.add(n);
+        ids.push(n);
+      }
+    }
+  }
   debugAccounts("listNextcloudTalkAccountIds", ids);
   if (ids.length === 0) {
     return [DEFAULT_ACCOUNT_ID];
@@ -52,45 +58,17 @@ export function listNextcloudTalkAccountIds(cfg: CoreConfig): string[] {
 }
 
 export function resolveDefaultNextcloudTalkAccountId(cfg: CoreConfig): string {
-  const ids = listNextcloudTalkAccountIds(cfg);
-  if (ids.includes(DEFAULT_ACCOUNT_ID)) {
-    return DEFAULT_ACCOUNT_ID;
-  }
-  return ids[0] ?? DEFAULT_ACCOUNT_ID;
-}
-
-function resolveAccountConfig(
-  cfg: CoreConfig,
-  accountId: string,
-): NextcloudTalkAccountConfig | undefined {
-  const accounts = cfg.channels?.["nextcloud-talk"]?.accounts;
-  if (!accounts || typeof accounts !== "object") {
-    return undefined;
-  }
-  const direct = accounts[accountId] as NextcloudTalkAccountConfig | undefined;
-  if (direct) {
-    return direct;
-  }
-  const normalized = normalizeAccountId(accountId);
-  const matchKey = Object.keys(accounts).find((key) => normalizeAccountId(key) === normalized);
-  return matchKey ? (accounts[matchKey] as NextcloudTalkAccountConfig | undefined) : undefined;
-}
-
-function mergeNextcloudTalkAccountConfig(
-  cfg: CoreConfig,
-  accountId: string,
-): NextcloudTalkAccountConfig {
-  const { accounts: _ignored, ...base } = (cfg.channels?.["nextcloud-talk"] ??
-    {}) as NextcloudTalkAccountConfig & { accounts?: unknown };
-  const account = resolveAccountConfig(cfg, accountId) ?? {};
-  return { ...base, ...account };
+  return resolveDefaultFromList(listNextcloudTalkAccountIds(cfg));
 }
 
 function resolveNextcloudTalkSecret(
   cfg: CoreConfig,
   opts: { accountId?: string },
 ): { secret: string; source: ResolvedNextcloudTalkAccount["secretSource"] } {
-  const merged = mergeNextcloudTalkAccountConfig(cfg, opts.accountId ?? DEFAULT_ACCOUNT_ID);
+  const merged = mergeAccountConfig<NextcloudTalkAccountConfig>(
+    cfg.channels?.["nextcloud-talk"] as Record<string, unknown>,
+    opts.accountId ?? DEFAULT_ACCOUNT_ID,
+  );
 
   const envSecret = process.env.NEXTCLOUD_TALK_BOT_SECRET?.trim();
   if (envSecret && (!opts.accountId || opts.accountId === DEFAULT_ACCOUNT_ID)) {
@@ -120,12 +98,13 @@ export function resolveNextcloudTalkAccount(params: {
   accountId?: string | null;
 }): ResolvedNextcloudTalkAccount {
   const hasExplicitAccountId = Boolean(params.accountId?.trim());
-  const baseEnabled = params.cfg.channels?.["nextcloud-talk"]?.enabled !== false;
 
   const resolve = (accountId: string) => {
-    const merged = mergeNextcloudTalkAccountConfig(params.cfg, accountId);
-    const accountEnabled = merged.enabled !== false;
-    const enabled = baseEnabled && accountEnabled;
+    const merged = mergeAccountConfig<NextcloudTalkAccountConfig>(
+      params.cfg.channels?.["nextcloud-talk"] as Record<string, unknown>,
+      accountId,
+    );
+    const enabled = isAccountEnabled(params.cfg.channels?.["nextcloud-talk"], merged);
     const secretResolution = resolveNextcloudTalkSecret(params.cfg, { accountId });
     const baseUrl = merged.baseUrl?.trim()?.replace(/\/$/, "") ?? "";
 
@@ -168,7 +147,7 @@ export function resolveNextcloudTalkAccount(params: {
 }
 
 export function listEnabledNextcloudTalkAccounts(cfg: CoreConfig): ResolvedNextcloudTalkAccount[] {
-  return listNextcloudTalkAccountIds(cfg)
-    .map((accountId) => resolveNextcloudTalkAccount({ cfg, accountId }))
-    .filter((account) => account.enabled);
+  return listEnabledAccounts(listNextcloudTalkAccountIds(cfg), (accountId) =>
+    resolveNextcloudTalkAccount({ cfg, accountId }),
+  );
 }
