@@ -1,4 +1,9 @@
-import { DEFAULT_ACCOUNT_ID, normalizeAccountId } from "openclaw/plugin-sdk";
+import {
+  DEFAULT_ACCOUNT_ID,
+  normalizeAccountId,
+  resolveDefaultFromList,
+  listEnabledAccounts,
+} from "openclaw/plugin-sdk";
 import type { CoreConfig, MatrixConfig } from "../types.js";
 import { resolveMatrixConfig } from "./client.js";
 import { credentialsMatchConfig, loadMatrixCredentials } from "./credentials.js";
@@ -18,11 +23,7 @@ export function listMatrixAccountIds(_cfg: CoreConfig): string[] {
 }
 
 export function resolveDefaultMatrixAccountId(cfg: CoreConfig): string {
-  const ids = listMatrixAccountIds(cfg);
-  if (ids.includes(DEFAULT_ACCOUNT_ID)) {
-    return DEFAULT_ACCOUNT_ID;
-  }
-  return ids[0] ?? DEFAULT_ACCOUNT_ID;
+  return resolveDefaultFromList(listMatrixAccountIds(cfg));
 }
 
 export function resolveMatrixAccount(params: {
@@ -59,7 +60,7 @@ export function resolveMatrixAccount(params: {
 }
 
 export function listEnabledMatrixAccounts(cfg: CoreConfig): ResolvedMatrixAccount[] {
-  return listMatrixAccountIds(cfg)
-    .map((accountId) => resolveMatrixAccount({ cfg, accountId }))
-    .filter((account) => account.enabled);
+  return listEnabledAccounts(listMatrixAccountIds(cfg), (accountId) =>
+    resolveMatrixAccount({ cfg, accountId }),
+  );
 }

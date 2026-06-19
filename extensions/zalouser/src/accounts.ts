@@ -1,22 +1,20 @@
 import type { OpenClawConfig } from "openclaw/plugin-sdk";
-import { DEFAULT_ACCOUNT_ID, normalizeAccountId } from "openclaw/plugin-sdk";
+import {
+  DEFAULT_ACCOUNT_ID,
+  normalizeAccountId,
+  listConfiguredAccountIds,
+  listAccountIdsWithDefault,
+  resolveDefaultFromList,
+  mergeAccountConfig,
+  isAccountEnabled,
+} from "openclaw/plugin-sdk";
 import type { ResolvedZalouserAccount, ZalouserAccountConfig, ZalouserConfig } from "./types.js";
 import { runZca, parseJsonOutput } from "./zca.js";
 
-function listConfiguredAccountIds(cfg: OpenClawConfig): string[] {
-  const accounts = (cfg.channels?.zalouser as ZalouserConfig | undefined)?.accounts;
-  if (!accounts || typeof accounts !== "object") {
-    return [];
-  }
-  return Object.keys(accounts).filter(Boolean);
-}
-
 export function listZalouserAccountIds(cfg: OpenClawConfig): string[] {
-  const ids = listConfiguredAccountIds(cfg);
-  if (ids.length === 0) {
-    return [DEFAULT_ACCOUNT_ID];
-  }
-  return ids.toSorted((a, b) => a.localeCompare(b));
+  return listAccountIdsWithDefault(
+    listConfiguredAccountIds((cfg.channels?.zalouser as ZalouserConfig | undefined)?.accounts),
+  );
 }
 
 export function resolveDefaultZalouserAccountId(cfg: OpenClawConfig): string {
@@ -24,29 +22,7 @@ export function resolveDefaultZalouserAccountId(cfg: OpenClawConfig): string {
   if (zalouserConfig?.defaultAccount?.trim()) {
     return zalouserConfig.defaultAccount.trim();
   }
-  const ids = listZalouserAccountIds(cfg);
-  if (ids.includes(DEFAULT_ACCOUNT_ID)) {
-    return DEFAULT_ACCOUNT_ID;
-  }
-  return ids[0] ?? DEFAULT_ACCOUNT_ID;
-}
-
-function resolveAccountConfig(
-  cfg: OpenClawConfig,
-  accountId: string,
-): ZalouserAccountConfig | undefined {
-  const accounts = (cfg.channels?.zalouser as ZalouserConfig | undefined)?.accounts;
-  if (!accounts || typeof accounts !== "object") {
-    return undefined;
-  }
-  return accounts[accountId] as ZalouserAccountConfig | undefined;
-}
-
-function mergeZalouserAccountConfig(cfg: OpenClawConfig, accountId: string): ZalouserAccountConfig {
-  const raw = (cfg.channels?.zalouser ?? {}) as ZalouserConfig;
-  const { accounts: _ignored, defaultAccount: _ignored2, ...base } = raw;
-  const account = resolveAccountConfig(cfg, accountId) ?? {};
-  return { ...base, ...account };
+  return resolveDefaultFromList(listZalouserAccountIds(cfg));
 }
 
 function resolveZcaProfile(config: ZalouserAccountConfig, accountId: string): string {
@@ -72,11 +48,11 @@ export async function resolveZalouserAccount(params: {
   accountId?: string | null;
 }): Promise<ResolvedZalouserAccount> {
   const accountId = normalizeAccountId(params.accountId);
-  const baseEnabled =
-    (params.cfg.channels?.zalouser as ZalouserConfig | undefined)?.enabled !== false;
-  const merged = mergeZalouserAccountConfig(params.cfg, accountId);
-  const accountEnabled = merged.enabled !== false;
-  const enabled = baseEnabled && accountEnabled;
+  const merged = mergeAccountConfig<ZalouserAccountConfig>(
+    params.cfg.channels?.zalouser as Record<string, unknown>,
+    accountId,
+  );
+  const enabled = isAccountEnabled(params.cfg.channels?.zalouser as { enabled?: boolean }, merged);
   const profile = resolveZcaProfile(merged, accountId);
   const authenticated = await checkZcaAuthenticated(profile);
 
@@ -95,11 +71,11 @@ export function resolveZalouserAccountSync(params: {
   accountId?: string | null;
 }): ResolvedZalouserAccount {
   const accountId = normalizeAccountId(params.accountId);
-  const baseEnabled =
-    (params.cfg.channels?.zalouser as ZalouserConfig | undefined)?.enabled !== false;
-  const merged = mergeZalouserAccountConfig(params.cfg, accountId);
-  const accountEnabled = merged.enabled !== false;
-  const enabled = baseEnabled && accountEnabled;
+  const merged = mergeAccountConfig<ZalouserAccountConfig>(
+    params.cfg.channels?.zalouser as Record<string, unknown>,
+    accountId,
+  );
+  const enabled = isAccountEnabled(params.cfg.channels?.zalouser as { enabled?: boolean }, merged);
   const profile = resolveZcaProfile(merged, accountId);
 
   return {
