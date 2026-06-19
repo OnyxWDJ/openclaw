@@ -2,6 +2,7 @@ import JSZip from "jszip";
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as tar from "tar";
+import { withTimeout } from "./timeout.js";
 
 export type ArchiveKind = "tar" | "zip";
 
@@ -44,29 +45,6 @@ export async function resolvePackedRootDir(extractDir: string): Promise<string> 
     throw new Error("unexpected archive layout (no package dir found)");
   }
   return path.join(extractDir, onlyDir);
-}
-
-export async function withTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  label: string,
-): Promise<T> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((_, reject) => {
-        timeoutId = setTimeout(
-          () => reject(new Error(`${label} timed out after ${timeoutMs}ms`)),
-          timeoutMs,
-        );
-      }),
-    ]);
-  } finally {
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-    }
-  }
 }
 
 async function extractZip(params: { archivePath: string; destDir: string }): Promise<void> {
